@@ -1,0 +1,121 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-NvidiaProprietary
+#
+# NVIDIA CORPORATION, its affiliates and licensors retain all intellectual
+# property and proprietary rights in and to this material, related
+# documentation and any modifications thereto. Any use, reproduction,
+# disclosure or distribution of this material and related documentation
+# without an express license agreement from NVIDIA CORPORATION or
+# its affiliates is strictly prohibited.
+
+load("@rules_go//go:def.bzl", "go_library")
+load("//rules/go:defs.bzl", "go_test")
+
+go_library(
+    name = "ssh",
+    srcs = [
+        "cancellation.go",
+        "config.go",
+        "init.go",
+        "metrics.go",
+        "smoketest.go",
+        "ssh.go",
+    ],
+    embedsrcs = ["smoketest.star"],  # keep
+    importpath = "github.com/dsx-ai-factory/remediation-orchestrator/modules/ssh",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//modules",
+        "//modules/command",
+        "//modules/featureflags",
+        "//modules/noderegistry",
+        "//sdk/identity",
+        "//sdk/scriptrt",
+        "//sdk/secrets",
+        "//sdk/sshexec",
+        "//sdk/temporalutil",
+        "//sdk/tenantcontext",
+        "//sdk/worker",
+        "@com_github_burntsushi_toml//:toml",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_gravitational_teleport_api//client",
+        "@com_github_gravitational_teleport_api//client/proxy",
+        "@com_github_gravitational_teleport_api//types",
+        "@com_github_pkg_sftp//:sftp",
+        "@io_opentelemetry_go_otel//:otel",
+        "@io_opentelemetry_go_otel//attribute",
+        "@io_opentelemetry_go_otel_metric//:metric",
+        "@io_temporal_go_sdk//activity",
+        "@io_temporal_go_sdk//log",
+        "@io_temporal_go_sdk//temporal",
+        "@io_temporal_go_sdk//workflow",
+        "@org_golang_x_crypto//ssh",
+        "@org_golang_x_crypto//ssh/agent",
+        "@org_golang_x_crypto//ssh/knownhosts",
+    ],
+)
+
+go_test(
+    name = "ssh_test",
+    size = "large",
+    srcs = [
+        "auth_test.go",
+        "bash_error_test.go",
+        "cancellation_replay_test.go",
+        "cancellation_test.go",
+        "config_test.go",
+        "execution_artifacts_test.go",
+        "metrics_test.go",
+        "sftp_test.go",
+        "smoketest_test.go",
+        "ssh_identity_test.go",
+        "ssh_test.go",
+        "starlark_test.go",
+    ],
+    embed = [":ssh"],
+    flaky = True,
+    tags = [
+        "cpu:2",
+        "no-remote",
+    ],
+    deps = [
+        "//integration/sim/sshdockersim",
+        "//mcs",
+        "//mcs/simcore",
+        "//modules",
+        "//modules/command",
+        "//modules/featureflags",
+        "//modules/metrics",
+        "//modules/noderegistry",
+        "//modules/workflows",
+        "//sdk/identity",
+        "//sdk/scriptrt",
+        "//sdk/sshexec",
+        "//sdk/temporaltest",
+        "//sdk/temporalutil",
+        "//sdk/tenant",
+        "//sdk/tenantcontext",
+        "//sdk/worker",
+        "//sdk/worker/workertest",
+        "//sdk/workflowexec",
+        "//third_party/starlark-go/starlark",
+        "@com_github_burntsushi_toml//:toml",
+        "@com_github_gravitational_teleport_api//types",
+        "@com_github_neilotoole_slogt//:slogt",
+        "@io_opentelemetry_go_otel_metric//noop",
+        "@io_temporal_go_api//common/v1:common",
+        "@io_temporal_go_api//enums/v1:enums",
+        "@io_temporal_go_api//history/v1:history",
+        "@io_temporal_go_api//taskqueue/v1:taskqueue",
+        "@io_temporal_go_sdk//activity",
+        "@io_temporal_go_sdk//client",
+        "@io_temporal_go_sdk//converter",
+        "@io_temporal_go_sdk//log",
+        "@io_temporal_go_sdk//temporal",
+        "@io_temporal_go_sdk//testsuite",
+        "@io_temporal_go_sdk//worker",
+        "@io_temporal_go_sdk//workflow",
+        "@org_golang_google_protobuf//types/known/durationpb",
+        "@org_golang_x_crypto//ssh",
+    ],
+)

@@ -1,0 +1,211 @@
+# Release Policy
+
+This document describes how NVIDIA Remediation Orchestrator (NRO) is branched,
+versioned, tested, published, and supported. The release manager coordinates QA,
+reviews the candidate's check results, and publishes the approved revision.
+
+## TL;DR
+
+- Deploy the latest stable `vX.Y.Z` tag from the current minor release series.
+- Use `main` for ongoing development and `vX.Y.Z-rc.N` tags for candidate testing.
+- The first RC tag creates branch `release/X.Y.Z`. Eligible fixes on that branch
+  create subsequent RC tags and start candidate checks.
+- QA approval happens outside GitHub. Only manual promotion publishes a release.
+- Each patch version has its own branch. Published tags and branches stay fixed.
+- Only the current minor series receives patches. Publishing a new minor release
+  ends support for the previous series.
+
+## Branches
+
+A branch is an evolving line of work; a tag names a fixed commit. The `-rc.N`
+suffix belongs to the tag, never to the branch name.
+
+| Branch | Purpose |
+| --- | --- |
+| `main` | Reviewed development for future releases. |
+| `release/X.Y.Z` | Fixes and QA for one specific release version. |
+
+### Main Branch
+
+Keep `main` releasable through normal review and CI. A passing commit on `main`
+is not an externally approved release. Feature work belongs here; maintainers
+or agents select the fixes that also need to reach a release branch.
+
+### Release Branches
+
+Pushing tag `vX.Y.Z-rc.1` at a reviewed commit on `main` creates branch
+`release/X.Y.Z` at that commit. All candidates for that version share the branch
+while QA and fixes advance it. After publication, leave the branch unchanged.
+
+Patch versions use separate branches. For example, `release/0.11.0` and
+`release/0.11.1` each have their own candidate cycle and final tag. Create a
+maintenance-patch branch from the previous stable tag before applying its fixes.
+
+### Tag Naming
+
+Versions use `vX.Y.Z`: `X` is the major version, `Y` the minor version, and `Z`
+the patch version. The candidate number `N` starts at 1 for each version.
+
+- **`vX.Y.Z-rc.N`** identifies a release candidate, such as `v0.11.0-rc.2`.
+  RC tags start candidate checks; they do not publish GitHub prereleases.
+- **`vX.Y.Z`** identifies a stable release, such as `v0.11.0` or `v0.11.1`.
+  Manual promotion creates this tag at the approved candidate's exact commit
+  and publishes its GitHub release.
+
+Never move or reuse a release tag for a different commit.
+
+## Release Cadence
+
+[Governance](GOVERNANCE.md#releases) sets a planning target of at least one minor
+release per quarter. Patch releases ship as fixes warrant them; security releases
+ship after coordinated disclosure and validation. These are planning guidelines,
+not a fixed QA duration or delivery SLA.
+
+Minor releases undergo QA of the application as a whole. Patch-release QA focuses
+on the fix and affected behavior, with scope based on severity and risk. Every
+published release goes through external approval.
+
+### Minor Releases
+
+1. Select a reviewed commit on `main` that contains the release workflows and
+   confirm its CI results.
+2. Push tag `vX.Y.0-rc.1` at that commit. **Release** creates branch `release/X.Y.0`
+   and starts candidate checks.
+3. QA tests that tagged revision. Apply selected fixes to the release branch and
+   test subsequent RCs until a candidate is approved.
+4. Manually promote the approved RC to stable tag `vX.Y.0` and its GitHub release.
+
+### Patch Releases
+
+Start each patch from the previous stable tag in the supported minor series. For
+example, after `v0.11.0`:
+
+1. Create branch `release/0.11.1` from tag `v0.11.0`.
+2. Apply the selected fixes, normally through reviewed PRs with passing CI.
+3. Push tag `v0.11.1-rc.1` at the resulting commit. Candidate generation waits
+   until this first tag exists; **Release** starts checks for that candidate.
+4. Complete QA and manually promote an approved RC to `v0.11.1`.
+
+A new branch created automatically from an initial RC must start at a commit on
+`main`. Creating a maintenance branch first allows it to carry selected fixes
+from the previous stable revision instead.
+
+### Fixes During QA
+
+Maintainers or agents manage cherry-picks and release-branch changes. Merge fixes
+into `main` first where applicable. These workflows do not open backport PRs.
+
+After `rc.1` exists, **Release candidate** creates the next sequential RC tag when
+the range since the previous RC contains a `fix:` or `perf:` commit and a net
+change to runtime/build inputs. For merged PRs, it also uses the PR title and
+body. Bulk pushes are evaluated as a whole, even when the tip commit only changes
+documentation. Test-only and documentation-only ranges do not generate RC tags.
+Feature or breaking changes anywhere in the range fail candidate validation;
+that failure does not undo a push or merge.
+
+Each generated tag starts candidate checks. For example, two eligible fixes
+merged separately can produce `v0.11.0-rc.2` and `v0.11.0-rc.3`. Maintainers may
+also push RC tags explicitly. Candidate checks require the preceding RC number
+to exist and be an ancestor. An invalid sequence fails the workflow after the
+tag is pushed.
+
+### Candidate Checks
+
+Every RC starts **CI**, **MiniSlurm**, **Dependency license check**,
+**Private-preview license headers**, **Secret Scan (Pulse)**, and **CodeQL**
+against its tag. Together these run the build, tests, Gazelle/tidy, license
+checks, secret scan, and CodeQL analysis on the candidate revision.
+
+Follow the individual runs in Actions. Success of the dispatching job means the
+checks were started, not that they passed. Review outstanding security findings;
+a successful or skipped scan does not establish that there are no findings.
+Checks do not replace QA, and no candidate run publishes a GitHub release.
+
+### Final Publication
+
+Run **Release** from the default branch with `tag=vX.Y.Z-rc.N` and `promote=true`.
+This manual action records that approval was obtained outside GitHub. There is
+no GitHub approval gate or designated approver list.
+
+The selected RC must belong to the matching release branch; it need not be the
+latest RC. The workflow records its SHA before entering the release queue and
+rejects a moved tag or an already published version. It creates stable tag
+`vX.Y.Z` at that exact SHA, never at an implicitly selected branch tip.
+
+The GitHub release contains source archives and generated notes since the
+previous stable ancestor release. Its Promotion section records the approved RC
+tag, source SHA, and promotion-run URL.
+
+## Which Version Should I Use?
+
+| Goal | Revision |
+| --- | --- |
+| Deploy a supported release | Latest stable tag in the current minor series. |
+| Test a candidate with QA | The specific RC tag selected for that QA cycle. |
+| Develop or evaluate unreleased changes | A reviewed commit on `main`. |
+
+Use the source revision named by the tag when reproducing a release issue.
+A branch tip can advance during QA and may differ from the tested candidate.
+
+## Support Policy
+
+NRO supports the latest stable minor series (`X.Y`) through its latest patch
+(`Z`). Selected bug and security fixes ship as new patch releases in that series.
+New features ship in a future minor release.
+
+When a new minor release is published, the previous series becomes end-of-life
+(EOL) and receives no further patches. For example, `v0.12.0` ends support for
+`v0.11.*`. There is no separate long-term maintenance tier; users of an older
+minor series should upgrade to the current series to receive fixes.
+
+Support applies to the minor series, not to an indefinitely maintained branch.
+A published `release/X.Y.Z` branch stays fixed; supported fixes go into the next
+patch version's branch and candidate cycle.
+
+## Backward Compatibility
+
+Follow [Governance](GOVERNANCE.md#releases) for versioning and migration guidance.
+Release notes identify breaking changes and explain migration when behavior or
+public interfaces change incompatibly. The candidate workflow rejects feature
+and breaking-change commits during release-branch stabilization.
+
+[Deprecated public interfaces](GOVERNANCE.md#deprecation-and-project-retirement)
+receive migration guidance and a stated removal release. When practical, removal
+waits for the next major version.
+
+## Maintainer Operations
+
+### Repository Setup
+
+Activate this process after the upstream source-authority handoff. The current
+private-preview projection remains governed by its existing contribution policy.
+
+- Enable GitHub Actions and allow the actions referenced by the release and CI
+  workflows. Automation uses the built-in `GITHUB_TOKEN`; no additional release
+  token is required. Existing CI credentials are still needed.
+- Protect `main` and `release/**` with reviews and existing CI checks. Allow
+  release-branch creation before checks have run on the new branch.
+- Protect release tags against updates/deletions. Creation rules must allow
+  maintainers to push RC tags and workflows to create release branches and tags.
+
+Candidate checks use explicit dispatches with `actions: write`, rather than
+relying on workflow-created branch or tag pushes to trigger another workflow.
+
+### Retry and Recovery
+
+Candidate preparation, automatic RC creation, and promotion share a queue that
+allows one job at a time. Candidate selection and dispatched CI runs stay outside
+that queue.
+
+- Run **Release** from the default branch with an existing RC `tag` and
+  `promote=false` to retry preparation and check dispatches. Matching refs are
+  reused; an advancing release branch is never reset. A retry may start additional
+  CI runs for the same tag.
+- Rerun **Release candidate** on its release branch to recover tag creation or
+  check dispatches. An existing RC tag at that commit is reused. Stale events
+  cannot number a candidate behind the latest RC.
+- Retry manual promotion if stable-tag creation succeeded but publication failed.
+  The stable tag must match the selected RC. Once the GitHub release is published,
+  another promotion is rejected; edit its notes directly if needed.
+- A conflicting existing tag fails. Resolve the version choice rather than
+  moving a release tag.

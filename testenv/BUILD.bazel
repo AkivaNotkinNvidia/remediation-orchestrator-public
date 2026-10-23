@@ -1,0 +1,101 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-NvidiaProprietary
+#
+# NVIDIA CORPORATION, its affiliates and licensors retain all intellectual
+# property and proprietary rights in and to this material, related
+# documentation and any modifications thereto. Any use, reproduction,
+# disclosure or distribution of this material and related documentation
+# without an express license agreement from NVIDIA CORPORATION or
+# its affiliates is strictly prohibited.
+
+load("@rules_go//go:def.bzl", "go_library")
+load("//rules/go:defs.bzl", "go_test")
+
+go_library(
+    name = "testenv",
+    srcs = [
+        "activity_hook.go",
+        "config.go",
+        "environment.go",
+        "http.go",
+        "initialize.go",
+        "scripts.go",
+        "simulator.go",
+        "skip_sleep.go",
+    ],
+    importpath = "github.com/dsx-ai-factory/remediation-orchestrator/testenv",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//moduleloader",
+        "//modules",
+        "//modules/agent",
+        "//schema",
+        "//sdk/auth/authz",
+        "//sdk/auth/rbac",
+        "//sdk/auth/token",
+        "//sdk/core",
+        "//sdk/identity",
+        "//sdk/replserver",
+        "//sdk/router",
+        "//sdk/scriptbundleapi",
+        "//sdk/scriptbundleplan",
+        "//sdk/scriptbundlerelease",
+        "//sdk/scriptrt",
+        "//sdk/scriptserver",
+        "//sdk/scriptworkflow",
+        "//sdk/secrets",
+        "//sdk/signalstore",
+        "//sdk/smokescripts",
+        "//sdk/staticurl",
+        "//sdk/store",
+        "//sdk/store/mockstore",
+        "//sdk/store/pgxstore",
+        "//sdk/temporaltest",
+        "//sdk/temporalutil",
+        "//sdk/tenant",
+        "//sdk/tenantcontext",
+        "//sdk/tenantmanager",
+        "//sdk/tenantstore",
+        "//sdk/worker",
+        "//sdk/workflowexec",
+        "//sdk/workflowserver",
+        "//testenv/postgres",
+        "//third_party/starlark-go/starlark",
+        "@com_github_burntsushi_toml//:toml",
+        "@com_github_google_uuid//:uuid",
+        "@com_github_jackc_pgx_v5//pgxpool",
+        "@io_opentelemetry_go_otel//:otel",
+        "@io_opentelemetry_go_otel_sdk_metric//:metric",
+        "@io_opentelemetry_go_otel_sdk_metric//metricdata",
+        "@io_temporal_go_sdk//activity",
+        "@io_temporal_go_sdk//client",
+        "@io_temporal_go_sdk//interceptor",
+        "@io_temporal_go_sdk//log",
+        "@io_temporal_go_sdk//temporal",
+        "@io_temporal_go_sdk//workflow",
+    ],
+)
+
+go_test(
+    name = "testenv_test",
+    srcs = [
+        "environment_test.go",
+        "modules_link_test.go",
+        "skip_sleep_test.go",
+    ],
+    embed = [":testenv"],
+    tags = ["cpu:2"],
+    deps = [
+        "//modules/all",
+        "//sdk/dbtest",
+        "//sdk/tenant",
+        "//sdk/workflowexec",
+        "@com_github_neilotoole_slogt//:slogt",
+        "@io_temporal_go_sdk//converter",
+        "@io_temporal_go_sdk//interceptor",
+        "@io_temporal_go_sdk//temporal",
+        "@io_temporal_go_sdk//testsuite",
+        "@io_temporal_go_sdk//worker",
+        "@io_temporal_go_sdk//workflow",
+    ],
+)

@@ -1,0 +1,85 @@
+# SPDX-FileCopyrightText: Copyright (c) 2026 NVIDIA CORPORATION & AFFILIATES. All rights reserved.
+# SPDX-License-Identifier: LicenseRef-NvidiaProprietary
+#
+# NVIDIA CORPORATION, its affiliates and licensors retain all intellectual
+# property and proprietary rights in and to this material, related
+# documentation and any modifications thereto. Any use, reproduction,
+# disclosure or distribution of this material and related documentation
+# without an express license agreement from NVIDIA CORPORATION or
+# its affiliates is strictly prohibited.
+
+load("@container_structure_test//:defs.bzl", "container_structure_test")
+load("@rules_go//go:def.bzl", "go_library")
+load("@rules_pkg//pkg:tar.bzl", "pkg_tar")
+load("//rules/go:defs.bzl", "go_binary")
+
+# Package frontend production assets into an OCI layer at /var/static.
+# This is separate from the Go binary so ibazel doesn't watch JS/TS/CSS files.
+pkg_tar(
+    name = "static_layer",
+    srcs = ["//sdk/staticfiles:frontend"],
+    package_dir = "/var/static",
+    visibility = ["//visibility:public"],
+)
+
+# The bootstrap init container uses the same image and pgx version as migrations.
+pkg_tar(
+    name = "database_ready_layer",
+    srcs = ["//cmd/database-ready"],
+    mode = "0755",
+    package_dir = "/bin",
+    visibility = ["//visibility:public"],
+)
+
+pkg_tar(
+    name = "maestroctl_layer",
+    srcs = ["//cmd/maestroctl"],
+    mode = "0755",
+    package_dir = "/bin",
+    visibility = ["//visibility:public"],
+)
+
+go_library(
+    name = "maestro_lib",
+    srcs = ["main.go"],
+    importpath = "github.com/dsx-ai-factory/remediation-orchestrator/cmd/maestro",
+    visibility = ["//visibility:public"],
+    deps = [
+        "//cmd/maestro/app",
+        "//modules/all",
+    ],
+)
+
+go_binary(
+    name = "maestro",
+    base_image = "//validation/images/debian_curl:noble",
+    # lakehouse pulls the Zerobus SDK (cgo); the image must be built on the cgo
+    # platform or the SDK's wrapper symbols are dropped at compile time.
+    cgo = True,  # keep
+    embed = [":maestro_lib"],
+    oci = True,
+    push_to_registry = False,  # Exclude from oci-push CI job
+    tars = [
+        ":database_ready_layer",
+        ":static_layer",
+        ":maestroctl_layer",
+    ],
+    visibility = ["//visibility:public"],
+)
+
+go_binary(
+    name = "maestro_race",
+    embed = [":maestro_lib"],
+    race = "on",
+    visibility = ["//visibility:public"],
+)
+
+container_structure_test(
+    name = "maestro_image_test",
+    size = "medium",
+    configs = ["image_test.yaml"],
+    driver = "tar",
+    image = ":maestro.image.tar",
+    # Keep full image assembly opt-in, like the image targets themselves.
+    tags = ["manual"],
+)
