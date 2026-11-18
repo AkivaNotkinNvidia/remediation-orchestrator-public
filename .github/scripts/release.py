@@ -197,6 +197,21 @@ def custom_notes(version, sha, *, required=True):
     return notes
 
 
+def catalog_reference(api, version, sha):
+    """Select a verified catalog revision for new releases and publication retries."""
+    catalog_ref = sha
+    entry = git("ls-tree", sha, "--", "MODULES.md").split()
+    if not entry or entry[0] not in {"100644", "100755"}:
+        if not api.ref("tags/v" + version):
+            raise ValueError("release candidate must contain a regular MODULES.md file")
+        # Old tags stay fixed; retry notes link to the trusted helper revision.
+        catalog_ref = git("rev-parse", "HEAD")
+        entry = git("ls-tree", catalog_ref, "--", "MODULES.md").split()
+        if not entry or entry[0] not in {"100644", "100755"}:
+            raise ValueError("trusted workflow revision must contain a regular MODULES.md file")
+    return catalog_ref
+
+
 def release_notes(api, tag, expected_sha, output):
     """Compose one complete body before stable-tag creation or publication."""
     selected = select_candidate(api, tag)
@@ -204,10 +219,15 @@ def release_notes(api, tag, expected_sha, output):
     if not expected_sha or sha != expected_sha:
         raise ValueError("candidate changed after it was selected for promotion")
     notes = custom_notes(version, sha)
+    catalog_ref = catalog_reference(api, version, sha)
     lifecycle = (
         "### Project lifecycle\n\n"
         "Remediation Orchestrator is Experimental and intended for evaluation.\n"
-        "Interfaces, configuration, and behavior may change incompatibly."
+        "Interfaces, configuration, and behavior may change incompatibly.\n"
+        "Modules inherit Experimental unless they declare a lifecycle override.\n"
+        "Review effective lifecycles and prerequisites in\n"
+        f"[the module catalog](https://github.com/dsx-ai-factory/remediation-orchestrator/blob/{catalog_ref}/MODULES.md).\n"
+        "A stable release tag does not promote Experimental modules to Stable."
     )
     run_url = f"{os.environ['GITHUB_SERVER_URL']}/{api.repo}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
     body = (
@@ -231,8 +251,11 @@ def promote(api, tag, expected_sha):
     if not expected_sha or sha != expected_sha:
         raise ValueError("candidate changed after it was selected for promotion")
     stable = "v" + version
+    catalog_ref = catalog_reference(api, version, sha)
     api.ensure_ref("tags/" + stable, sha)
-    return prepare(api, stable)
+    result = prepare(api, stable)
+    result["catalog_ref"] = catalog_ref
+    return result
 
 
 def candidate(api, branch, sha):

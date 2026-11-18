@@ -72,7 +72,7 @@ class ReleaseNotesTest(unittest.TestCase):
         return release.git("rev-parse", "HEAD")
 
     def candidate(self, version="1.2.0", notes="## Changes\n\nReviewed example notes."):
-        files = {"README.md": "Example source\n"}
+        files = {"README.md": "Example source\n", "MODULES.md": "# Module catalog\n"}
         if notes is not None:
             files[f"release-notes/v{version}.md"] = notes
         sha = self.commit(files)
@@ -97,6 +97,8 @@ class ReleaseNotesTest(unittest.TestCase):
         self.assertNotIn("UNCOMMITTED", body)
         self.assertNotIn("OTHER VERSION", body)
         self.assertIn(f"`{approved}`", body)
+        self.assertIn(f"/blob/{approved}/MODULES.md", body)
+        self.assertIn("Modules inherit Experimental unless they declare a lifecycle override.", body)
         self.assertEqual(self.api.requests, [])
         self.assertNotIn("first public release", body)
 
@@ -247,6 +249,23 @@ class ReleaseNotesTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "different commit"):
             release.promote(self.api, tag, approved)
         self.assertEqual(self.api.ref("tags/v1.2.0"), other)
+
+    def test_old_tag_retry_links_to_trusted_catalog_without_changing_reviewed_notes(self):
+        tag, _ = self.candidate()
+        release.git("rm", "MODULES.md")
+        approved = self.commit({"README.md": "Older source without a catalog"})
+        release.git("branch", "-f", "release/1.2.0", approved)
+        release.git("tag", "-f", tag, approved)
+        with self.assertRaisesRegex(ValueError, "regular MODULES.md"):
+            self.body(tag, approved)
+        self.assertFalse(Path("body.md").exists())
+        release.git("tag", "v1.2.0", approved)
+        helper = self.commit({"MODULES.md": "# Current catalog", "release-notes/v1.2.0.md": "NEWER NOTES"})
+        body = self.body(tag, approved)
+        self.assertIn(f"/blob/{helper}/MODULES.md", body)
+        self.assertIn("Reviewed example notes.", body)
+        self.assertNotIn("NEWER NOTES", body)
+        self.assertEqual(self.api.requests, [])
 
     def test_workflow_prepares_notes_and_sbom_before_tag_and_upload(self):
         workflow = (ROOT / ".github/workflows/release.yml").read_text()

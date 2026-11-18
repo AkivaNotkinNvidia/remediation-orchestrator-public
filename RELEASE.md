@@ -4,6 +4,33 @@ This document describes how NVIDIA Remediation Orchestrator (NRO) is branched,
 versioned, tested, published, and supported. The release manager coordinates QA,
 reviews the candidate's check results, and publishes the approved revision.
 
+## Experimental project and module lifecycle
+
+NRO is Experimental and intended for evaluation. Interfaces, configuration,
+and behavior may change incompatibly. This policy does not publish a release
+or change earlier releases' terms.
+
+The [module catalog](MODULES.md) lists each module and named family with its
+lifecycle. Modules inherit Experimental unless they declare an override.
+Experimental modules can change incompatibly. Stable modules are recommended
+by maintainers under their documented conditions and guarantees. Deprecated
+modules explain why they are deprecated and whether removal is scheduled.
+They may remain as references for future replacements. Prerequisites describe
+required external services, tools, credentials, and access.
+
+A stable release tag records QA approval through the process below. It does
+not promote Experimental modules to Stable or establish an SLA. The
+maintenance window in this document identifies which release series receives
+selected fixes. Read module prerequisites and release-specific compatibility
+and migration notes before upgrading.
+
+Every release's notes must state the project lifecycle and identify lifecycle
+changes, breaking changes, migrations, and unavailable prerequisites relevant
+to that release. The release workflow adds the project notice and module catalog
+link to the reviewed version-specific notes. Maintainers review release-specific
+lifecycle, compatibility, and migration information before approving the selected
+candidate for promotion.
+
 ## TL;DR
 
 - Deploy the latest stable `vX.Y.Z` tag from the current minor release series.
@@ -61,6 +88,8 @@ Never move or reuse a release tag for a different commit.
 release per quarter. Patch releases ship as fixes warrant them; security releases
 ship after coordinated disclosure and validation. These are planning guidelines,
 not a fixed QA duration or delivery SLA.
+
+Record the source revision, configuration, and scope for each validation run.
 
 Minor releases undergo QA of the application as a whole. Patch-release QA focuses
 on the fix and affected behavior, with scope based on severity and risk. Every
@@ -182,6 +211,11 @@ to finish publishing the draft. Retries read the notes from the same approved
 revision and replace the draft body without appending duplicate sections. The
 promotion-run URL identifies the attempt that publishes the release.
 
+The candidate must contain a regular `MODULES.md` file before a new stable tag
+is created. When retrying an older tag without that file, the catalog link uses
+the trusted workflow helper revision; it describes that revision rather than
+the older release.
+
 ## Which Version Should I Use?
 
 | Goal | Revision |
@@ -217,7 +251,9 @@ and breaking changes during release-branch stabilization; candidate automation
 does not infer compatibility from commit titles.
 
 [Deprecated public interfaces](GOVERNANCE.md#deprecation-and-project-retirement)
-receive migration guidance and a stated removal release. When practical, removal
+receive migration guidance. State the removal release when one is scheduled.
+Otherwise, state that no removal release is scheduled. Preserve the
+interfaces needed to replay recorded workflow histories. When practical, removal
 waits for the next major version.
 
 ## Maintainer Operations
