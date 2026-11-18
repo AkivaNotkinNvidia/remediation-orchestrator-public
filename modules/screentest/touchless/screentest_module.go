@@ -11,6 +11,7 @@ package touchless
 
 import (
 	"slices"
+	"time"
 
 	"go.temporal.io/sdk/workflow"
 
@@ -142,5 +143,5 @@ type screentestModule interface {
 
 	// DecideSharedResultStoreFitness goes through the screentest module
 	// because it owns the shared result store's configuration and HTTP profile
-	DecideSharedResultStoreFitness(ctx workflow.Context, policyID, policyVersion string, subject sharedresultstore.FitnessSubject) (sharedresultstore.FitnessDecision, error)
+	DecideSharedResultStoreFitness(ctx workflow.Context, policyID, policyVersion string, subject sharedresultstore.FitnessSubject, delay time.Duration) (sharedresultstore.FitnessDecision, error)
 }
