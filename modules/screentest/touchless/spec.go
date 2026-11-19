@@ -305,7 +305,7 @@ var (
 	groupingKeys      = []string{"unit"}
 	launchKeys        = []string{"unit", "mode", "combine"}
 	onPassKeys        = []string{"to", "via", "to_role", "fitness_policy"}
-	fitnessPolicyKeys = []string{"policy_id", "policy_version", "delay_seconds"}
+	fitnessPolicyKeys = []string{"policy_id", "policy_version"}
 	onFailEntryKeys   = []string{"to_role", "on_return"}
 )
 
@@ -626,14 +626,6 @@ func parseFitnessPolicy(onPass map[string]any, phase pipeline.PhaseType) (*fitne
 	if ref.PolicyID == "" || ref.PolicyVersion == "" {
 		return nil, fmt.Errorf("phase %q: on_pass fitness_policy needs a policy_id and a policy_version", phase)
 	}
-	delaySeconds, err := intOr(raw, "delay_seconds", 0, phase)
-	if err != nil {
-		return nil, err
-	}
-	if delaySeconds < 0 || !fitsWholeSeconds(delaySeconds) {
-		return nil, fmt.Errorf("phase %q: on_pass fitness_policy delay_seconds must be between 0 and %d, got %d", phase, maxWholeSeconds, delaySeconds)
-	}
-	ref.Delay = time.Duration(delaySeconds) * time.Second
 	return &ref, nil
 }
 
