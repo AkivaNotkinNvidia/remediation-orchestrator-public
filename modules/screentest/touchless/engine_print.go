@@ -254,9 +254,9 @@ func phaseLines(tick *TickContext, phase phaseSpec, discovered *DiscoverResult, 
 	for _, decision := range outcome.FitnessDecisions {
 		if decision.MessageID != "" {
 			moved = append(moved, fmt.Sprintf("  requested fitness of domain %s (message %s)", decision.Domain, decision.MessageID))
-			continue
+		} else {
+			moved = append(moved, fmt.Sprintf("  decided fitness of domain %s: %s (record %s)", decision.Domain, decision.Verdict, decision.RecordID))
 		}
-		moved = append(moved, fmt.Sprintf("  decided fitness of domain %s: %s (record %s)", decision.Domain, decision.Verdict, decision.RecordID))
 	}
 	routedByRole := map[string][]string{}
 	for _, hostname := range slices.Sorted(maps.Keys(outcome.RoutedOut)) {

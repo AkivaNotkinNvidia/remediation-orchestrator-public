@@ -536,6 +536,8 @@ func (t *tickRun) decideMovedFitness(ctx workflow.Context) error {
 	lost := func(domain string, err error) {
 		t.failures = append(t.failures, fmt.Errorf("phase %s fitness decision for domain %s is lost, and nothing asks again until more of its nodes move: %w", t.phase.Name, domain, err))
 	}
+	scope := t.tick.scope.Scope()
+	process := fitnessProcess{ScriptName: scope.ScriptName, EntrypointName: scope.EntrypointName, Phase: string(t.phase.Name)}
 	for _, domain := range domains {
 		// the members were read before the moves, so they still hold the
 		// nodes this tick moved alongside every other node of the domain
@@ -549,7 +551,7 @@ func (t *tickRun) decideMovedFitness(ctx workflow.Context) error {
 			lost(domain, subjectErr)
 			continue
 		}
-		decision, decideErr := t.tick.deps.Fitness.DecideFitness(ctx, *policy, subject)
+		decision, decideErr := t.tick.deps.Fitness.DecideFitness(ctx, process, *policy, subject)
 		if decideErr != nil {
 			lost(domain, decideErr)
 			continue

@@ -110,8 +110,8 @@ func encodePublicationEnvelope(body []byte, kind, documentID string, publishedAt
 		PublishedAt:   publishedAt,
 		Payload:       compact.String(),
 	}
-	// A fitness request belongs to no run, so it alone carries no correlation_id.
-	uncorrelated := envelope.CorrelationID == "" && kind != FitnessRequestKind
+	// A process subject event belongs to no run, so it alone carries no correlation_id.
+	uncorrelated := envelope.CorrelationID == "" && kind != ProcessSubjectEventKind
 	if envelope.Kind == "" || envelope.DocumentID == "" || uncorrelated || envelope.SchemaVersion == "" {
 		return nil, fmt.Errorf("document kind, identity, correlation_id, and schema_version are required")
 	}

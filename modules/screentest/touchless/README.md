@@ -202,7 +202,7 @@ subject is the domain, named by its label as a `NAME`, with every node the
 phase knows in it as a member: the nodes moving now, the ones that left
 earlier, and the ones that failed or are away in repair. Each member is named
 by its durable `REGISTRY_ID` alone, never its hostname, since a hostname can
-be reassigned to other hardware (`domainFitnessSubject`, fitness.go). The
+be reassigned to other hardware (`domainFitnessSubject`, domain_fitness.go). The
 pipeline's dispatches carry the same id, so the store maps a dispatched run's
 results to the member. A domain whose nodes move over several ticks gets a
 decision on each.
@@ -218,15 +218,22 @@ was lost keeps a second decision, and the outcome holds the last.
 
 When the screentest module's `shared_result_store_publisher` uses the
 `envelope` format, its posting URL is a publication destination rather than
-the store, so the pipeline publishes the request instead of asking for a
-decision (`DecideFitness`, sharedresultstore/fitness.go). The document has
-kind `fitness_request` and this payload:
+the store, so the pipeline publishes an event instead of asking for a
+decision (`publishSubjectEvent`, sharedresultstore/process_subject_event.go).
+The document has kind `process_subject_event` and this payload:
 
 ```json
 {
-  "schema_version": "fitness-request/1",
-  "message_id": "<UUIDv5 of the workflow run, the send time, the policy and the subject>",
-  "sent_at": "2026-11-05T09:00:00Z",
+  "schema_version": "process-subject-event/1",
+  "message_id": "<UUIDv5 of the workflow run, the send time, the policies and the subject>",
+  "sent_at": "2026-11-05T09:00:00.123456789Z",
+  "process": {
+    "sender": "maestro/touchless",
+    "script_name": "e2e_touchless_pipeline.star",
+    "entrypoint_name": "pipeline_main_live",
+    "phase": "SNST"
+  },
+  "status": "FINISHED",
   "fitness_policies": [
     {"fitness_policy_schema_policy_id": "domain.snst", "fitness_policy_schema_policy_version": "v1"}
   ],
@@ -234,17 +241,23 @@ kind `fitness_request` and this payload:
 }
 ```
 
-For each entry of `fitness_policies`, a reader of the destination sends the
-store's fitness decisions endpoint a `policy_ref`, built from the entry's two
-fields, and the `subject`. The list is optional in the payload, and a request
-naming no policy asks for no decision; the pipeline names the one its phase
-declares. The outcome's `fitness_decisions` entry for the domain then holds
-only a `message_id`, with no `record_id` or `verdict` key, so a script checks
-which it got before reading a verdict. The store validates `subject` against
-the target definition of the policy's own schema version, so the request
-carries no schema of its own. The policy must judge a `DOMAIN`; loading
-refuses the key on a phase that is not terminal, not domain-grouped, or
-finishes in place, since nothing moves out of one.
+The event says where a subject stands in a process. `process` names the
+sender, the registered pipeline and the phase, and `status` is `FINISHED` when
+the phase has moved the domain's nodes out. `fitness_policies` is optional:
+for each entry, a reader of the destination sends the store's fitness
+decisions endpoint a `policy_ref`, built from the entry's two fields, and the
+`subject`. An event naming no policy only reports the status; the pipeline
+names the one its phase declares.
+
+The outcome's `fitness_decisions` entry for the domain then holds only a
+`message_id`, with no `record_id` or `verdict` key, so a script checks which
+it got before reading a verdict. The tick reports only the publication, so a
+reader that never decides, or a store that refuses the policy or the subject,
+leaves no error in it. The store validates `subject` against the target
+definition of the policy's own schema version, so the event carries no schema
+of its own. The policy must judge a `DOMAIN`; loading refuses the key on a
+phase that is not terminal, not domain-grouped, or finishes in place, since
+nothing moves out of one.
 
 ### Roles
 

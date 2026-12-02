@@ -9,9 +9,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"time"
 
-	"github.com/google/uuid"
 	"go.temporal.io/sdk/workflow"
 
 	"github.com/dsx-ai-factory/remediation-orchestrator/modules/testresultstore/routes"
@@ -30,40 +28,12 @@ type FitnessSubject struct {
 }
 
 // FitnessDecision is what a workflow keeps of a decision it asked for: the
-// kept record's id and verdict, or only the MessageID of a request published
+// kept record's id and verdict, or only the MessageID of the event published
 // for a reader to decide.
 type FitnessDecision struct {
 	RecordID  string
 	Verdict   string
 	MessageID string
-}
-
-// The publication kind of a fitness request and the version of its payload.
-const (
-	FitnessRequestKind          = "fitness_request"
-	FitnessRequestSchemaVersion = "fitness-request/1"
-)
-
-// fitnessRequestChangeID gates publishing a request, which schedules a
-// different activity than asking the store.
-const fitnessRequestChangeID = "screentest_fitness_request_publication"
-
-// FitnessPolicyRef names a kept fitness policy.
-type FitnessPolicyRef struct {
-	PolicyID      string `json:"fitness_policy_schema_policy_id"`
-	PolicyVersion string `json:"fitness_policy_schema_policy_version"`
-}
-
-// FitnessRequest asks a reader of the publication destination to send the
-// subject to the store's fitness decisions endpoint once for each policy.
-// The policies are optional: a request naming none asks for no decision.
-// The store validates the subject, so the request has no schema of its own.
-type FitnessRequest struct {
-	SchemaVersion string             `json:"schema_version"`
-	MessageID     string             `json:"message_id"`
-	SentAt        string             `json:"sent_at"`
-	Policies      []FitnessPolicyRef `json:"fitness_policies,omitempty"`
-	Subject       FitnessSubject     `json:"subject"`
 }
 
 // Configured reports whether the recorded configuration enables the shared
@@ -77,9 +47,10 @@ func (p *Publisher) Configured(ctx workflow.Context) (bool, error) {
 }
 
 // DecideFitness asks for a decision on the subject's fitness under the kept
-// policy. With the envelope format it publishes a request for a reader to
-// decide. Otherwise it asks the store directly.
-func (p *Publisher) DecideFitness(ctx workflow.Context, policyID, policyVersion string, subject FitnessSubject) (FitnessDecision, error) {
+// policy. With the envelope format it publishes a process subject event that
+// names the policy, for a reader to decide. Otherwise it asks the store
+// directly, and the process goes unused.
+func (p *Publisher) DecideFitness(ctx workflow.Context, process EventProcess, policyID, policyVersion string, subject FitnessSubject) (FitnessDecision, error) {
 	config, err := p.configuration(ctx)
 	if err != nil {
 		return FitnessDecision{}, err
@@ -92,8 +63,13 @@ func (p *Publisher) DecideFitness(ctx workflow.Context, policyID, policyVersion 
 	}
 	// An execution that recorded the direct request keeps it on replay.
 	if config.Config.publicationFormat() == "envelope" &&
-		workflow.GetVersion(ctx, fitnessRequestChangeID, workflow.DefaultVersion, 1) != workflow.DefaultVersion {
-		return p.requestFitnessDecisionViaEnvelope(ctx, config, policyID, policyVersion, subject)
+		workflow.GetVersion(ctx, subjectEventChangeID, workflow.DefaultVersion, 1) != workflow.DefaultVersion {
+		policies := []FitnessPolicyRef{{PolicyID: policyID, PolicyVersion: policyVersion}}
+		messageID, publishErr := p.publishSubjectEvent(ctx, config, process, ProcessStatusFinished, policies, subject)
+		if publishErr != nil {
+			return FitnessDecision{}, publishErr
+		}
+		return FitnessDecision{MessageID: messageID}, nil
 	}
 	endpoint, err := url.JoinPath(config.Config.BaseURL, routes.FitnessDecisionsPath)
 	if err != nil {
@@ -139,44 +115,4 @@ func (p *Publisher) DecideFitness(ctx workflow.Context, policyID, policyVersion 
 		return FitnessDecision{}, errors.New("shared result store kept a fitness decision, but its answer has no record_id or fitness_verdict to read")
 	}
 	return FitnessDecision{RecordID: kept.RecordID, Verdict: kept.Verdict}, nil
-}
-
-// requestFitnessDecisionViaEnvelope publishes a fitness_request document for a
-// reader of the envelope destination to decide. Its message_id derives
-// from the run, the send time, the policy and the subject, all fixed on
-// replay, so a retry repeats it and every other request gets its own.
-func (p *Publisher) requestFitnessDecisionViaEnvelope(ctx workflow.Context, config workflowConfig, policyID, policyVersion string, subject FitnessSubject) (FitnessDecision, error) {
-	runNamespace, err := uuid.Parse(workflow.GetInfo(ctx).WorkflowExecution.RunID)
-	if err != nil || runNamespace == uuid.Nil {
-		return FitnessDecision{}, errors.New("a fitness request requires a nonzero workflow run UUID")
-	}
-	sentAt := workflow.Now(ctx).UTC()
-	// The id keeps the full send time; sent_at is in whole seconds.
-	idKey := sentAt.Format(time.RFC3339Nano) + "/" + policyID + "@" + policyVersion + "/" + subjectKey(subject.Target)
-	request := FitnessRequest{
-		SchemaVersion: FitnessRequestSchemaVersion,
-		MessageID:     uuid.NewSHA1(runNamespace, []byte("maestro/fitness-request/"+idKey)).String(),
-		SentAt:        sentAt.Format(time.RFC3339),
-		Policies:      []FitnessPolicyRef{{PolicyID: policyID, PolicyVersion: policyVersion}},
-		Subject:       subject,
-	}
-	document, err := json.Marshal(request)
-	if err != nil {
-		return FitnessDecision{}, fmt.Errorf("encode the fitness request: %w", err)
-	}
-	args := publicationArgs(config.Config, FitnessRequestKind, "message_id", nil, nil)
-	args.Inline = string(document)
-	if _, err = p.publishFn(ctx, args).Get(ctx); err != nil {
-		return FitnessDecision{}, fmt.Errorf("publish the fitness request: %w", err)
-	}
-	return FitnessDecision{MessageID: request.MessageID}, nil
-}
-
-// subjectKey names a target by its type and identifiers, in order.
-func subjectKey(target v3.Target) string {
-	key := target.TargetType
-	for _, identifier := range target.TargetIdentifiers {
-		key += "/" + identifier.TargetIDType + ":" + identifier.TargetID
-	}
-	return key
 }

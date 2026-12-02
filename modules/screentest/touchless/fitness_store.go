@@ -26,12 +26,15 @@ func (f sharedStoreFitness) FitnessStoreConfigured(ctx workflow.Context) (bool, 
 	return f.screentest.SharedResultStoreConfigured(ctx)
 }
 
-func (f sharedStoreFitness) DecideFitness(ctx workflow.Context, policy fitnessPolicyRef, subject fitnessSubject) (DomainFitness, error) {
+func (f sharedStoreFitness) DecideFitness(ctx workflow.Context, process fitnessProcess, policy fitnessPolicyRef, subject fitnessSubject) (DomainFitness, error) {
 	members := make([]sharedresultstore.FitnessSubject, 0, len(subject.Members))
 	for _, member := range subject.Members {
 		members = append(members, sharedresultstore.FitnessSubject{Target: member})
 	}
-	decision, err := f.screentest.DecideSharedResultStoreFitness(ctx, policy.PolicyID, policy.PolicyVersion,
+	sender := sharedresultstore.EventProcess{
+		Sender: dispatchSenderTouchless, ScriptName: process.ScriptName, EntrypointName: process.EntrypointName, Phase: process.Phase,
+	}
+	decision, err := f.screentest.DecideSharedResultStoreFitness(ctx, sender, policy.PolicyID, policy.PolicyVersion,
 		sharedresultstore.FitnessSubject{Target: subject.Target, Members: members})
 	if err != nil {
 		return DomainFitness{}, err

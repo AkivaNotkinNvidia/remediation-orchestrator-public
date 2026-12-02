@@ -166,7 +166,7 @@ func TestDecideFitnessReplaysTheRecordedRequest(t *testing.T) {
 			replayer := worker.NewWorkflowReplayer()
 			replayer.RegisterWorkflowWithOptions(func(ctx workflow.Context) error {
 				var err error
-				if decision, err = publisher.DecideFitness(ctx, "domain.screen", "v1", testDomainSubject); err != nil {
+				if decision, err = publisher.DecideFitness(ctx, testProcess, "domain.screen", "v1", testDomainSubject); err != nil {
 					return err
 				}
 				reachedCompletion = true
@@ -193,7 +193,7 @@ func fitnessReplayHistory(t *testing.T, workflowName string, recorded workflowCo
 		EventType: enumspb.EVENT_TYPE_WORKFLOW_EXECUTION_STARTED,
 		Attributes: &historypb.HistoryEvent_WorkflowExecutionStartedEventAttributes{WorkflowExecutionStartedEventAttributes: &historypb.WorkflowExecutionStartedEventAttributes{
 			WorkflowType: &commonpb.WorkflowType{Name: workflowName}, TaskQueue: &taskqueuepb.TaskQueue{Name: taskQueue},
-			OriginalExecutionRunId: requestTestRunID, FirstExecutionRunId: requestTestRunID,
+			OriginalExecutionRunId: eventTestRunID, FirstExecutionRunId: eventTestRunID,
 		}},
 	})
 	completed := h.task()
@@ -210,7 +210,7 @@ func fitnessReplayHistory(t *testing.T, workflowName string, recorded workflowCo
 			EventType: enumspb.EVENT_TYPE_MARKER_RECORDED,
 			Attributes: &historypb.HistoryEvent_MarkerRecordedEventAttributes{MarkerRecordedEventAttributes: &historypb.MarkerRecordedEventAttributes{
 				MarkerName: "Version", WorkflowTaskCompletedEventId: completed,
-				Details: map[string]*commonpb.Payloads{"change-id": h.payloads(fitnessRequestChangeID), "version": h.payloads(workflow.Version(1))},
+				Details: map[string]*commonpb.Payloads{"change-id": h.payloads(subjectEventChangeID), "version": h.payloads(workflow.Version(1))},
 			}},
 		})
 		// GetVersion records the change in a search attribute after its marker
@@ -219,7 +219,7 @@ func fitnessReplayHistory(t *testing.T, workflowName string, recorded workflowCo
 			Attributes: &historypb.HistoryEvent_UpsertWorkflowSearchAttributesEventAttributes{UpsertWorkflowSearchAttributesEventAttributes: &historypb.UpsertWorkflowSearchAttributesEventAttributes{
 				WorkflowTaskCompletedEventId: completed,
 				SearchAttributes: &commonpb.SearchAttributes{IndexedFields: map[string]*commonpb.Payload{
-					"TemporalChangeVersion": h.payloads([]string{fitnessRequestChangeID + "-1"}).Payloads[0],
+					"TemporalChangeVersion": h.payloads([]string{subjectEventChangeID + "-1"}).Payloads[0],
 				}},
 			}},
 		})
