@@ -39,7 +39,7 @@ func eventTest(t *testing.T, client *fakeFilePoster, body func(workflow.Context,
 	publisher, env := newTestPublisher(t, &config, client)
 	env.SetStartTime(time.Date(2026, 11, 5, 9, 0, 0, 123456789, time.UTC))
 	env.ExecuteWorkflow(func(ctx workflow.Context) error {
-		workflow.GetInfo(ctx).WorkflowExecution.RunID = eventTestRunID
+		workflow.GetInfo(ctx).OriginalRunID = eventTestRunID
 		return body(ctx, publisher)
 	})
 	published := make([]publishedEvent, 0, len(client.bodies))
@@ -122,6 +122,27 @@ func TestSubjectEventKeepsItsIDAcrossRetries(t *testing.T) {
 	}
 	if first, second := published[0].envelope["s_document_id"], published[1].envelope["s_document_id"]; first != second {
 		t.Errorf("ids = %v, %v; want the same id on retry", first, second)
+	}
+}
+
+// A reset starts a new run that replays the publications it inherited, so
+// the id follows the original run and still names the published document
+func TestSubjectEventKeepsItsIDAcrossAReset(t *testing.T) {
+	var ids []string
+	for _, runID := range []string{eventTestRunID, "0193a3c2-7d4e-7b3a-9c1f-5e6d7c8b9a02"} {
+		client := &fakeFilePoster{responses: []httpmodule.Response{acceptedResponse()}}
+		_, err := eventTest(t, client, func(ctx workflow.Context, publisher *Publisher) error {
+			workflow.GetInfo(ctx).WorkflowExecution.RunID = runID
+			decision, err := publisher.DecideFitness(ctx, testProcess, "domain.screen", "v1", testDomainSubject)
+			ids = append(ids, decision.MessageID)
+			return err
+		})
+		if err != nil {
+			t.Fatalf("DecideFitness: %v", err)
+		}
+	}
+	if ids[0] == "" || ids[0] != ids[1] {
+		t.Errorf("message ids = %q, want the same id in the reset run", ids)
 	}
 }
 

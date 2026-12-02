@@ -62,12 +62,14 @@ type ProcessSubjectEvent struct {
 // publishSubjectEvent publishes a process_subject_event document to the
 // envelope destination and returns its message_id. The id derives from the
 // run, the send time, the policies and the subject, all fixed on replay, so a
-// retry repeats it and every other event gets its own.
+// retry repeats it and every other event gets its own. The run is the
+// original one, which a reset keeps: a reset run replaying a publication it
+// inherited then returns the id that was published.
 func (p *Publisher) publishSubjectEvent(ctx workflow.Context, config workflowConfig, process EventProcess, status string, policies []FitnessPolicyRef, subject FitnessSubject) (string, error) {
 	if strings.TrimSpace(process.Sender) == "" {
 		return "", errors.New("a process subject event names no sender")
 	}
-	runNamespace, err := uuid.Parse(workflow.GetInfo(ctx).WorkflowExecution.RunID)
+	runNamespace, err := uuid.Parse(workflow.GetInfo(ctx).OriginalRunID)
 	if err != nil || runNamespace == uuid.Nil {
 		return "", errors.New("a process subject event requires a nonzero workflow run UUID")
 	}

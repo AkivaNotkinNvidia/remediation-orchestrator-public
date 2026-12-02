@@ -225,7 +225,7 @@ The document has kind `process_subject_event` and this payload:
 ```json
 {
   "schema_version": "process-subject-event/1",
-  "message_id": "<UUIDv5 of the workflow run, the send time, the policies and the subject>",
+  "message_id": "<UUIDv5 of the original workflow run, the send time, the policies and the subject>",
   "sent_at": "2026-11-05T09:00:00.123456789Z",
   "process": {
     "sender": "maestro/touchless",
