@@ -337,10 +337,55 @@ func TestDefinitionErrors(t *testing.T) {
 			"an identifier type the schema does not define", `{"target_type": "NODE", "target_identifiers": [{"target_id": "n-01", "target_id_type": "hostname"}]}`,
 			[]string{"enum@/target_identifiers/0/target_id_type"},
 		},
+		{
+			"firmware for the target and per GPU", `{"target":{"target_type": "NODE", "target_identifiers": [{"target_id": "n-01", "target_id_type": "HOSTNAME"}]}, "firmware": [
+				{"component": "BIOS", "version": "1.4.2"},
+				{"component": "GPU_VBIOS", "version": "96.00.89.00.01", "component_identifier": {"target_id": "0000:1b:00.0", "target_id_type": "PCI_BUS_ID"}},
+				{"component": "GPU_VBIOS", "version": "96.00.89.00.02", "component_identifier": {"target_id": "0000:1c:00.0", "target_id_type": "PCI_BUS_ID"}}]}`,
+			nil,
+		},
+		{
+			"a multi-instance component with no identifier", `{"target":{"target_type": "NODE", "target_identifiers": [{"target_id": "n-01", "target_id_type": "HOSTNAME"}]}, "firmware": [{"component": "GPU_VBIOS", "version": "96.00.89.00.01"}]}`,
+			[]string{"required@/firmware/0/component_identifier"},
+		},
+		{
+			"a blank component identifier", `{"target":{"target_type": "NODE", "target_identifiers": [{"target_id": "n-01", "target_id_type": "HOSTNAME"}]}, "firmware": [{"component": "GPU_VBIOS", "version": "1", "component_identifier": {"target_id": "", "target_id_type": "PCI_BUS_ID"}}]}`,
+			[]string{"min_length@/firmware/0/component_identifier/target_id", "pattern@/firmware/0/component_identifier/target_id"},
+		},
+		{
+			"a whitespace-only component identifier", `{"target":{"target_type": "NODE", "target_identifiers": [{"target_id": "n-01", "target_id_type": "HOSTNAME"}]}, "firmware": [{"component": "GPU_VBIOS", "version": "1", "component_identifier": {"target_id": " ", "target_id_type": "PCI_BUS_ID"}}]}`,
+			[]string{"pattern@/firmware/0/component_identifier/target_id"},
+		},
+		{
+			"drive firmware per NVMe controller", `{"target":{"target_type": "NODE", "target_identifiers": [{"target_id": "n-01", "target_id_type": "HOSTNAME"}]}, "firmware": [
+				{"component": "NVME", "version": "G77YG106", "component_identifier": {"target_id": "0002:06:00.0", "target_id_type": "PCI_BUS_ID"}},
+				{"component": "NVME", "version": "G77YG106", "component_identifier": {"target_id": "0003:06:00.0", "target_id_type": "PCI_BUS_ID"}}]}`,
+			nil,
+		},
+		{
+			"an NVMe drive with no identifier", `{"target":{"target_type": "NODE", "target_identifiers": [{"target_id": "n-01", "target_id_type": "HOSTNAME"}]}, "firmware": [{"component": "NVME", "version": "G77YG106"}]}`,
+			[]string{"required@/firmware/0/component_identifier"},
+		},
+		{
+			"an unknown firmware component", `{"target":{"target_type": "NODE", "target_identifiers": [{"target_id": "n-01", "target_id_type": "HOSTNAME"}]}, "firmware": [{"component": "bios", "version": "1"}]}`,
+			[]string{"enum@/firmware/0/component"},
+		},
+		{
+			"a blank firmware version", `{"target":{"target_type": "NODE", "target_identifiers": [{"target_id": "n-01", "target_id_type": "HOSTNAME"}]}, "firmware": [{"component": "BMC", "version": " "}]}`,
+			[]string{"pattern@/firmware/0/version"},
+		},
+		{
+			"an empty firmware list", `{"target":{"target_type": "NODE", "target_identifiers": [{"target_id": "n-01", "target_id_type": "HOSTNAME"}]}, "firmware": []}`,
+			[]string{"min_items@/firmware"},
+		},
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			errs, err := v.DefinitionErrors([]byte(tc.data), "3.0.0", "target")
+			definition := "target"
+			if strings.HasPrefix(tc.data, `{"target":`) {
+				definition = "target_metadata"
+			}
+			errs, err := v.DefinitionErrors([]byte(tc.data), "3.0.0", definition)
 			if err != nil {
 				t.Fatalf("DefinitionErrors() error = %v", err)
 			}
@@ -644,5 +689,30 @@ func TestSchemaErrors_PreservesLargeIntegers(t *testing.T) {
 		if valid := len(errs) == 0; valid != (data == "9007199254740993") {
 			t.Errorf("SchemaErrors(%s) = %+v", data, errs)
 		}
+	}
+}
+
+func TestMetadataSnapshots(t *testing.T) {
+	v := NewValidator(NewEmbeddedSchemaLoader())
+	for _, tc := range []struct {
+		name, data string
+		valid      bool
+	}{
+		{"missing snapshots", `{}`, false},
+		{"empty list", `{"snapshots":[]}`, false},
+		{"undated snapshot", `{"snapshots":[{}]}`, false},
+		{"invalid time", `{"snapshots":[{"collected_at":"yesterday"}]}`, false},
+		{"dated snapshot", `{"snapshots":[{"collected_at":"2026-09-04T10:00:00-07:00"}]}`, true},
+		{"named collector", `{"snapshots":[{"collected_at":"2026-09-04T10:00:00Z","collector":{"name":"inventory"}}]}`, true},
+		{"collector missing name", `{"snapshots":[{"collected_at":"2026-09-04T10:00:00Z","collector":{"description":"Read firmware."}}]}`, false},
+		{"blank collector name", `{"snapshots":[{"collected_at":"2026-09-04T10:00:00Z","collector":{"name":" "}}]}`, false},
+		{"item override", `{"snapshots":[{"collected_at":"2026-09-04T10:00:00Z","execution":{"software":[{"name":"runner","version":"1","collected_at":"2026-09-03T10:00:00Z"}]}}]}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			errs, err := v.DefinitionErrors([]byte(tc.data), "3.0.0", "metadata")
+			if err != nil || (len(errs) == 0) != tc.valid {
+				t.Fatalf("errors=%v, err=%v", errs, err)
+			}
+		})
 	}
 }
