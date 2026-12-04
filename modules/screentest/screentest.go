@@ -1480,15 +1480,22 @@ func NewModule(
 		ha.checkpointScreentestRun, temporalutil.DefaultFastTimeout)
 	hm.sendCompletionNotificationV2Fn = temporalutil.RegisterActivity(w, "screentest", "send_completion_notification_v2",
 		ha.sendCompletionNotificationV2, temporalutil.DefaultFastTimeout)
+	// any failure of a notification send activity is retried a few times with
+	// backoff so a transient blip does not lose a notice; the attempts are
+	// capped because unbounded retries would hold the calling tick for the
+	// whole timeout during an outage
+	notificationRetryPolicy := temporalutil.WithActivityRetryPolicy(&temporal.RetryPolicy{
+		InitialInterval: time.Second, BackoffCoefficient: 2, MaximumInterval: 4 * time.Second, MaximumAttempts: 3,
+	})
 	hm.sendPipelineNotificationFn = temporalutil.RegisterActivity(w, "screentest", "send_pipeline_notification",
-		ha.sendPipelineNotification, temporalutil.DefaultFastTimeout)
+		ha.sendPipelineNotification, temporalutil.DefaultFastTimeout, notificationRetryPolicy)
 	hm.listRaisedPipelineNotificationsFn = temporalutil.RegisterActivity(w, "screentest", "list_raised_pipeline_notifications",
 		ha.listRaisedPipelineNotifications, temporalutil.DefaultFastTimeout)
 	hm.sendPipelineNotificationsFn = temporalutil.RegisterActivity(w, "screentest", "send_pipeline_notifications",
 		ha.sendPipelineNotifications, temporalutil.Timeout{
 			StartToClose:    5 * time.Minute,
 			ScheduleToClose: 5 * time.Minute,
-		})
+		}, notificationRetryPolicy)
 	hm.dispatchRunAnalysisFn = temporalutil.RegisterActivity(w, "screentest", "dispatch_run_analysis",
 		ha.dispatchRunAnalysis, temporalutil.DefaultFastTimeout)
 	hm.checkpointPhaseRunInsertFn = temporalutil.RegisterActivity(w, "screentest", "checkpoint_phase_run_start",
