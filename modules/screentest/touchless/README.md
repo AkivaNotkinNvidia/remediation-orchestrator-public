@@ -255,9 +255,7 @@ it got before reading a verdict. The tick reports only the publication, so a
 reader that never decides, or a store that refuses the policy or the subject,
 leaves no error in it. The store validates `subject` against the target
 definition of the policy's own schema version, so the event carries no schema
-of its own. The policy must judge a `DOMAIN`; loading refuses the key on a
-phase that is not terminal, not domain-grouped, or finishes in place, since
-nothing moves out of one.
+of its own.
 
 ### Roles
 
