@@ -200,6 +200,41 @@ func TestSubjectEventIDsDifferBySubjectAndPolicy(t *testing.T) {
 	}
 }
 
+// Two events about one subject at the same moment are different documents
+// when the phase or the status differs
+func TestSubjectEventIDsDifferByPhaseAndStatus(t *testing.T) {
+	config := workflowConfig{Enabled: true, Config: validConfig()}
+	otherPhase := testProcess
+	otherPhase.Phase = "MNST"
+	for _, test := range []struct {
+		name    string
+		process EventProcess
+		status  string
+	}{
+		{"phase", otherPhase, ProcessStatusFinished},
+		{"status", testProcess, "STARTED"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			client := &fakeFilePoster{responses: []httpmodule.Response{acceptedResponse(), acceptedResponse()}}
+			var first, second string
+			_, err := eventTest(t, client, func(ctx workflow.Context, publisher *Publisher) error {
+				var err error
+				if first, err = publisher.publishSubjectEvent(ctx, config, testProcess, ProcessStatusFinished, nil, testDomainSubject); err != nil {
+					return err
+				}
+				second, err = publisher.publishSubjectEvent(ctx, config, test.process, test.status, nil, testDomainSubject)
+				return err
+			})
+			if err != nil {
+				t.Fatalf("publishSubjectEvent: %v", err)
+			}
+			if first == "" || first == second {
+				t.Errorf("message ids = %q, %q; want one per %s", first, second, test.name)
+			}
+		})
+	}
+}
+
 // An event naming no policy only reports the status, so its payload has no
 // fitness_policies key for a reader to act on
 func TestSubjectEventNamingNoPolicyOmitsTheList(t *testing.T) {
