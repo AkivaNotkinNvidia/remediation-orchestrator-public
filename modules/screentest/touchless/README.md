@@ -216,11 +216,12 @@ configured, so a missing store stops the tick instead of losing every decision.
 The store keeps a record per request, so a request retried after its answer
 was lost keeps a second decision, and the outcome holds the last.
 
-When the screentest module's `shared_result_store_publisher` uses the
-`envelope` format, its posting URL is a publication destination rather than
-the store, so the pipeline publishes an event instead of asking for a
-decision (`publishSubjectEvent`, sharedresultstore/process_subject_event.go).
-The document has kind `process_subject_event` and this payload:
+When the `shared_result_store_publisher` of the screentest module uses the
+`envelope` format, the posting URL is a publication destination. It is not the
+store. Thus the pipeline cannot ask the store for a decision. The pipeline
+publishes an event to the destination (`publishSubjectEvent`,
+sharedresultstore/process_subject_event.go). The kind of the document is
+`process_subject_event`. The payload is as follows:
 
 ```json
 {
@@ -241,21 +242,32 @@ The document has kind `process_subject_event` and this payload:
 }
 ```
 
-The event says where a subject stands in a process. `process` names the
-sender, the registered pipeline and the phase, and `status` is `FINISHED` when
-the phase has moved the domain's nodes out. `fitness_policies` is optional:
-for each entry, a reader of the destination sends the store's fitness
-decisions endpoint a `policy_ref`, built from the entry's two fields, and the
-`subject`. An event naming no policy only reports the status; the pipeline
-names the one its phase declares.
+The event shows the status of a subject in a process. The fields have these
+functions:
 
-The outcome's `fitness_decisions` entry for the domain then holds only a
-`message_id`, with no `record_id` or `verdict` key, so a script checks which
-it got before reading a verdict. The tick reports only the publication, so a
-reader that never decides, or a store that refuses the policy or the subject,
-leaves no error in it. The store validates `subject` against the target
-definition of the policy's own schema version, so the event carries no schema
-of its own.
+- `process` identifies the sender, the registered pipeline, and the phase.
+- `status` is `FINISHED` after the phase moves the nodes of the domain out.
+- `fitness_policies` is optional. The pipeline puts the policy of the phase in
+  this list.
+- `subject` identifies the domain and its member nodes.
+
+A reader of the destination sends one request to the fitness decisions
+endpoint of the store for each policy in `fitness_policies`. Each request
+contains a `policy_ref` and the `subject`. The reader makes the `policy_ref`
+from the two fields of the policy. If an event contains no policy, the event
+shows only the status.
+
+For an event, the `fitness_decisions` entry of the outcome for the domain
+contains only a `message_id`. The entry has no `record_id` key and no
+`verdict` key. A script must examine the keys before it reads a verdict.
+
+The tick shows only that the publication was successful. If the reader does
+not make a decision, the tick does not show an error. If the store does not
+accept the policy or the subject, the tick does not show an error.
+
+The store makes sure that the `subject` agrees with a target definition. The
+store uses the target definition in the schema version of the policy. Thus
+the event has no schema of its own.
 
 ### Roles
 
