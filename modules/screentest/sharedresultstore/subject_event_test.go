@@ -20,14 +20,19 @@ import (
 
 const eventTestRunID = "0193a3c2-7d4e-7b3a-9c1f-5e6d7c8b9a01"
 
-var testProcess = EventProcess{Sender: "maestro/touchless", ScriptName: "e2e_touchless_pipeline.star", EntrypointName: "pipeline_main_live", Phase: "SNST"}
+const testMessage = "SNST finished"
+
+var testSender = EventSender{
+	T4: "NRO", T3: "Screentest Touchless Pipeline e2e_touchless_pipeline",
+	ScriptName: "e2e_touchless_pipeline.star", EntrypointName: "pipeline_main_live",
+}
 
 // publishedEvent is one POST to the envelope destination: the envelope's
 // fields and its payload, both as sent and decoded
 type publishedEvent struct {
 	envelope map[string]any
 	payload  map[string]any
-	event    ProcessSubjectEvent
+	event    SubjectEvent
 }
 
 // eventTest runs body in a workflow against an envelope destination and
@@ -67,7 +72,7 @@ func TestDecideFitnessPublishesAnEventToAnEnvelopeDestination(t *testing.T) {
 	var decision FitnessDecision
 	published, err := eventTest(t, client, func(ctx workflow.Context, publisher *Publisher) error {
 		var err error
-		decision, err = publisher.DecideFitness(ctx, testProcess, "domain.screen", "v1", testDomainSubject)
+		decision, err = publisher.DecideFitness(ctx, testSender, testMessage, "domain.screen", "v1", testDomainSubject)
 		return err
 	})
 	if err != nil {
@@ -80,12 +85,13 @@ func TestDecideFitnessPublishesAnEventToAnEnvelopeDestination(t *testing.T) {
 	if event.MessageID == "" || decision != (FitnessDecision{MessageID: event.MessageID}) {
 		t.Errorf("decision = %+v, want only the event's message id %q", decision, event.MessageID)
 	}
-	want := ProcessSubjectEvent{
-		SchemaVersion: ProcessSubjectEventSchemaVersion,
+	want := SubjectEvent{
+		SchemaVersion: SubjectEventSchemaVersion,
 		MessageID:     event.MessageID,
 		SentAt:        "2026-11-05T09:00:00.123456789Z",
-		Process:       testProcess,
-		Status:        ProcessStatusFinished,
+		Sender:        testSender,
+		Status:        SubjectStatusCompleted,
+		Message:       testMessage,
 		Policies:      []FitnessPolicyRef{{PolicyID: "domain.screen", PolicyVersion: "v1"}},
 		Subject:       testDomainSubject,
 	}
@@ -97,9 +103,9 @@ func TestDecideFitnessPublishesAnEventToAnEnvelopeDestination(t *testing.T) {
 		t.Errorf("envelope s_correlation_id = %v, want none", envelope["s_correlation_id"])
 	}
 	for field, value := range map[string]string{
-		"s_document_kind":  ProcessSubjectEventKind,
+		"s_document_kind":  SubjectEventKind,
 		"s_document_id":    event.MessageID,
-		"s_schema_version": ProcessSubjectEventSchemaVersion,
+		"s_schema_version": SubjectEventSchemaVersion,
 	} {
 		if envelope[field] != value {
 			t.Errorf("envelope %s = %v, want %s", field, envelope[field], value)
@@ -111,7 +117,7 @@ func TestDecideFitnessPublishesAnEventToAnEnvelopeDestination(t *testing.T) {
 func TestSubjectEventKeepsItsIDAcrossRetries(t *testing.T) {
 	client := &fakeFilePoster{responses: []httpmodule.Response{{StatusCode: http.StatusServiceUnavailable}, acceptedResponse()}}
 	published, err := eventTest(t, client, func(ctx workflow.Context, publisher *Publisher) error {
-		_, err := publisher.DecideFitness(ctx, testProcess, "domain.screen", "v1", testDomainSubject)
+		_, err := publisher.DecideFitness(ctx, testSender, testMessage, "domain.screen", "v1", testDomainSubject)
 		return err
 	})
 	if err != nil {
@@ -133,7 +139,7 @@ func TestSubjectEventKeepsItsIDAcrossAReset(t *testing.T) {
 		client := &fakeFilePoster{responses: []httpmodule.Response{acceptedResponse()}}
 		_, err := eventTest(t, client, func(ctx workflow.Context, publisher *Publisher) error {
 			workflow.GetInfo(ctx).WorkflowExecution.RunID = runID
-			decision, err := publisher.DecideFitness(ctx, testProcess, "domain.screen", "v1", testDomainSubject)
+			decision, err := publisher.DecideFitness(ctx, testSender, testMessage, "domain.screen", "v1", testDomainSubject)
 			ids = append(ids, decision.MessageID)
 			return err
 		})
@@ -152,10 +158,10 @@ func TestDecideFitnessFailsWhenTheEventIsNotPublished(t *testing.T) {
 	decision := FitnessDecision{MessageID: "unset"}
 	_, err := eventTest(t, client, func(ctx workflow.Context, publisher *Publisher) error {
 		var err error
-		decision, err = publisher.DecideFitness(ctx, testProcess, "domain.screen", "v1", testDomainSubject)
+		decision, err = publisher.DecideFitness(ctx, testSender, testMessage, "domain.screen", "v1", testDomainSubject)
 		return err
 	})
-	if err == nil || !strings.Contains(err.Error(), "publish the process subject event") {
+	if err == nil || !strings.Contains(err.Error(), "publish the subject event") {
 		t.Errorf("DecideFitness = %v, want the failed publication", err)
 	}
 	if decision != (FitnessDecision{}) {
@@ -184,10 +190,10 @@ func TestSubjectEventIDsDifferBySubjectAndPolicy(t *testing.T) {
 			var first, second FitnessDecision
 			_, err := eventTest(t, client, func(ctx workflow.Context, publisher *Publisher) error {
 				var err error
-				if first, err = publisher.DecideFitness(ctx, testProcess, "domain.screen", "v1", testDomainSubject); err != nil {
+				if first, err = publisher.DecideFitness(ctx, testSender, testMessage, "domain.screen", "v1", testDomainSubject); err != nil {
 					return err
 				}
-				second, err = publisher.DecideFitness(ctx, testProcess, test.policyID, test.policyVersion, test.subject)
+				second, err = publisher.DecideFitness(ctx, testSender, testMessage, test.policyID, test.policyVersion, test.subject)
 				return err
 			})
 			if err != nil {
@@ -201,28 +207,24 @@ func TestSubjectEventIDsDifferBySubjectAndPolicy(t *testing.T) {
 }
 
 // Two events about one subject at the same moment are different documents
-// when the phase or the status differs
-func TestSubjectEventIDsDifferByPhaseAndStatus(t *testing.T) {
+// when the message or the status differs
+func TestSubjectEventIDsDifferByMessageAndStatus(t *testing.T) {
 	config := workflowConfig{Enabled: true, Config: validConfig()}
-	otherPhase := testProcess
-	otherPhase.Phase = "MNST"
 	for _, test := range []struct {
-		name    string
-		process EventProcess
-		status  string
+		name, message, status string
 	}{
-		{"phase", otherPhase, ProcessStatusFinished},
-		{"status", testProcess, "STARTED"},
+		{"message", "MNST finished", SubjectStatusCompleted},
+		{"status", testMessage, "STARTED"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			client := &fakeFilePoster{responses: []httpmodule.Response{acceptedResponse(), acceptedResponse()}}
 			var first, second string
 			_, err := eventTest(t, client, func(ctx workflow.Context, publisher *Publisher) error {
 				var err error
-				if first, err = publisher.publishSubjectEvent(ctx, config, testProcess, ProcessStatusFinished, nil, testDomainSubject); err != nil {
+				if first, err = publisher.publishSubjectEvent(ctx, config, testSender, SubjectStatusCompleted, testMessage, nil, testDomainSubject); err != nil {
 					return err
 				}
-				second, err = publisher.publishSubjectEvent(ctx, config, test.process, test.status, nil, testDomainSubject)
+				second, err = publisher.publishSubjectEvent(ctx, config, testSender, test.status, test.message, nil, testDomainSubject)
 				return err
 			})
 			if err != nil {
@@ -240,7 +242,7 @@ func TestSubjectEventIDsDifferByPhaseAndStatus(t *testing.T) {
 func TestSubjectEventNamingNoPolicyOmitsTheList(t *testing.T) {
 	client := &fakeFilePoster{responses: []httpmodule.Response{acceptedResponse()}}
 	published, err := eventTest(t, client, func(ctx workflow.Context, publisher *Publisher) error {
-		_, err := publisher.publishSubjectEvent(ctx, workflowConfig{Enabled: true, Config: validConfig()}, testProcess, ProcessStatusFinished, nil, testDomainSubject)
+		_, err := publisher.publishSubjectEvent(ctx, workflowConfig{Enabled: true, Config: validConfig()}, testSender, SubjectStatusCompleted, testMessage, nil, testDomainSubject)
 		return err
 	})
 	if err != nil || len(published) != 1 {
@@ -250,30 +252,37 @@ func TestSubjectEventNamingNoPolicyOmitsTheList(t *testing.T) {
 	if _, present := payload["fitness_policies"]; present {
 		t.Errorf("payload fitness_policies = %v, want the key omitted", payload["fitness_policies"])
 	}
-	if payload["status"] != ProcessStatusFinished || payload["message_id"] == "" {
-		t.Errorf("payload = %v, want the status and a message id", payload)
+	if payload["status"] != SubjectStatusCompleted || payload["message"] != testMessage || payload["message_id"] == "" {
+		t.Errorf("payload = %v, want the status, the message and a message id", payload)
 	}
 }
 
-// A reader cannot tell whose process an unsigned event reports on
+// A reader cannot tell who reports an event that lacks either sender name
 func TestSubjectEventRequiresASender(t *testing.T) {
-	client := &fakeFilePoster{}
-	published, err := eventTest(t, client, func(ctx workflow.Context, publisher *Publisher) error {
-		_, err := publisher.DecideFitness(ctx, EventProcess{ScriptName: "e2e_touchless_pipeline.star"}, "domain.screen", "v1", testDomainSubject)
-		return err
-	})
-	if err == nil || !strings.Contains(err.Error(), "names no sender") || len(published) != 0 {
-		t.Errorf("DecideFitness = %v with %d POSTs, want a refusal before any", err, len(published))
+	for name, sender := range map[string]EventSender{
+		"no t4": {T3: testSender.T3, ScriptName: testSender.ScriptName},
+		"no t3": {T4: testSender.T4, T3: " ", ScriptName: testSender.ScriptName},
+	} {
+		t.Run(name, func(t *testing.T) {
+			client := &fakeFilePoster{}
+			published, err := eventTest(t, client, func(ctx workflow.Context, publisher *Publisher) error {
+				_, err := publisher.DecideFitness(ctx, sender, testMessage, "domain.screen", "v1", testDomainSubject)
+				return err
+			})
+			if err == nil || !strings.Contains(err.Error(), "requires the t4 and the t3") || len(published) != 0 {
+				t.Errorf("DecideFitness = %v with %d POSTs, want a refusal before any", err, len(published))
+			}
+		})
 	}
 }
 
 // The payload has exactly the fields of the example its reader is tested against
 func TestSubjectEventMatchesTheReadersExample(t *testing.T) {
-	data, err := os.ReadFile("testdata/process_subject_event.json")
+	data, err := os.ReadFile("testdata/subject_event.json")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var example ProcessSubjectEvent
+	var example SubjectEvent
 	if err = json.Unmarshal(data, &example); err != nil {
 		t.Fatal(err)
 	}

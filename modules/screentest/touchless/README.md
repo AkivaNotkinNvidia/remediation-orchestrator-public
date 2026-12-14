@@ -220,21 +220,22 @@ When the `shared_result_store_publisher` of the screentest module uses the
 `envelope` format, the posting URL is a publication destination. It is not the
 store. Thus the pipeline cannot ask the store for a decision. The pipeline
 publishes an event to the destination (`publishSubjectEvent`,
-sharedresultstore/process_subject_event.go). The kind of the document is
-`process_subject_event`. The payload is as follows:
+sharedresultstore/subject_event.go). The kind of the document is
+`subject_event`. The payload is as follows:
 
 ```json
 {
-  "schema_version": "process-subject-event/1",
-  "message_id": "<UUIDv5 of the original workflow run, the send time, the phase, the status, the policies and the subject>",
+  "schema_version": "subject-event/1",
+  "message_id": "<UUIDv5 of the original workflow run, the send time, the message, the status, the policies and the subject target>",
   "sent_at": "2026-11-05T09:00:00.123456789Z",
-  "process": {
-    "sender": "maestro/touchless",
+  "sender": {
+    "t4": "NRO",
+    "t3": "Screentest Touchless Pipeline e2e_touchless_pipeline",
     "script_name": "e2e_touchless_pipeline.star",
-    "entrypoint_name": "pipeline_main_live",
-    "phase": "SNST"
+    "entrypoint_name": "pipeline_main_live"
   },
-  "status": "FINISHED",
+  "status": "COMPLETED",
+  "message": "SNST finished",
   "fitness_policies": [
     {"fitness_policy_schema_policy_id": "domain.snst", "fitness_policy_schema_policy_version": "v1"}
   ],
@@ -242,14 +243,24 @@ sharedresultstore/process_subject_event.go). The kind of the document is
 }
 ```
 
-The event shows the status of a subject in a process. The fields have these
-functions:
+The event shows the status of a subject and identifies the sender. The fields
+have these functions:
 
-- `process` identifies the sender, the registered pipeline, and the phase.
-- `status` is `FINISHED` after the phase moves the nodes of the domain out.
+- `sender` identifies the source of the event. `t4` is `NRO`. `t3` is
+  `Screentest Touchless Pipeline` and the name of the pipeline. `script_name`
+  and `entrypoint_name` identify the registered pipeline.
+- `status` is the status of the subject in the pipeline. The pipeline sends
+  only `COMPLETED`. A phase with a fitness policy is a terminal phase, and the
+  pipeline publishes the event after that phase moves one or more nodes of the
+  domain out. Thus `COMPLETED` does not show that all members have left the
+  pipeline.
+- `message` is free text for the store. The pipeline sets it to the name of
+  the phase and the word `finished`.
 - `fitness_policies` is optional. The pipeline puts the policy of the phase in
   this list.
-- `subject` identifies the domain and its member nodes.
+- `subject` identifies the domain and all its member nodes. The `message_id`
+  uses only the target of the subject. A change of the members does not change
+  the `message_id`.
 
 A reader of the destination sends one request to the fitness decisions
 endpoint of the store for each policy in `fitness_policies`. Each request
@@ -260,6 +271,11 @@ shows only the status.
 For an event, the `fitness_decisions` entry of the outcome for the domain
 contains only a `message_id`. The entry has no `record_id` key and no
 `verdict` key. A script must examine the keys before it reads a verdict.
+
+There is one exception. If the history of an execution contains a direct
+request to the store, a replay of that execution uses the recorded request
+and does not publish an event. The entry for that request contains a
+`record_id` and a `verdict`, and it has no `message_id`.
 
 The tick shows only that the publication was successful. If the reader does
 not make a decision, the tick does not show an error. If the store does not

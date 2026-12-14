@@ -47,10 +47,10 @@ func (p *Publisher) Configured(ctx workflow.Context) (bool, error) {
 }
 
 // DecideFitness asks for a decision on the subject's fitness under the kept
-// policy. With the envelope format it publishes a process subject event that
+// policy. With the envelope format it publishes a subject event that
 // names the policy, for a reader to decide. Otherwise it asks the store
-// directly, and the process goes unused.
-func (p *Publisher) DecideFitness(ctx workflow.Context, process EventProcess, policyID, policyVersion string, subject FitnessSubject) (FitnessDecision, error) {
+// directly, and the sender and the message go unused.
+func (p *Publisher) DecideFitness(ctx workflow.Context, sender EventSender, message, policyID, policyVersion string, subject FitnessSubject) (FitnessDecision, error) {
 	config, err := p.configuration(ctx)
 	if err != nil {
 		return FitnessDecision{}, err
@@ -65,7 +65,7 @@ func (p *Publisher) DecideFitness(ctx workflow.Context, process EventProcess, po
 	if config.Config.publicationFormat() == "envelope" &&
 		workflow.GetVersion(ctx, subjectEventChangeID, workflow.DefaultVersion, 1) != workflow.DefaultVersion {
 		policies := []FitnessPolicyRef{{PolicyID: policyID, PolicyVersion: policyVersion}}
-		messageID, publishErr := p.publishSubjectEvent(ctx, config, process, ProcessStatusFinished, policies, subject)
+		messageID, publishErr := p.publishSubjectEvent(ctx, config, sender, SubjectStatusCompleted, message, policies, subject)
 		if publishErr != nil {
 			return FitnessDecision{}, publishErr
 		}

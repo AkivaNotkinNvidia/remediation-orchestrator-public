@@ -1,14 +1,15 @@
 {
-    "schema_version": "process-subject-event/1",
+    "schema_version": "subject-event/1",
     "message_id": "6f1c3a9e-1b7d-5c2e-9a44-0d8e2f61b3c7",
     "sent_at": "2026-11-05T09:00:00.123456789Z",
-    "process": {
-        "sender": "maestro/touchless",
+    "sender": {
+        "t4": "NRO",
+        "t3": "Screentest Touchless Pipeline e2e_touchless_pipeline",
         "script_name": "e2e_touchless_pipeline.star",
-        "entrypoint_name": "pipeline_main_live",
-        "phase": "SNST"
+        "entrypoint_name": "pipeline_main_live"
     },
-    "status": "FINISHED",
+    "status": "COMPLETED",
+    "message": "SNST finished",
     "fitness_policies": [
         {
             "fitness_policy_schema_policy_id": "domain.snst",

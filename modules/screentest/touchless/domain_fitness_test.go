@@ -365,8 +365,11 @@ func TestSharedStoreFitnessSendsTheSubjectInTheStoresShape(t *testing.T) {
 	if err != nil || decision != (DomainFitness{RecordID: "fdr-1", Verdict: v3.FitnessVerdictFit}) {
 		t.Fatalf("DecideFitness = %+v, %v; want the module's kept decision", decision, err)
 	}
-	sender := sharedresultstore.EventProcess{Sender: dispatchSenderTouchless, ScriptName: registered.ScriptName, EntrypointName: registered.EntrypointName, Phase: "SNST"}
-	want := fitnessRequest{process: sender, policyID: "domain.screen", policyVersion: "v1", subject: sharedresultstore.FitnessSubject{
+	sender := sharedresultstore.EventSender{
+		T4: "NRO", T3: "Screentest Touchless Pipeline e2e_touchless_pipeline",
+		ScriptName: registered.ScriptName, EntrypointName: registered.EntrypointName,
+	}
+	want := fitnessRequest{sender: sender, message: "SNST finished", policyID: "domain.screen", policyVersion: "v1", subject: sharedresultstore.FitnessSubject{
 		Target: testDomainSubject("dom1").Target,
 		Members: []sharedresultstore.FitnessSubject{
 			{Target: testMemberTarget("d-n1")},

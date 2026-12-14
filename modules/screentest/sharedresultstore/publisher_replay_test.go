@@ -166,7 +166,7 @@ func TestDecideFitnessReplaysTheRecordedRequest(t *testing.T) {
 			replayer := worker.NewWorkflowReplayer()
 			replayer.RegisterWorkflowWithOptions(func(ctx workflow.Context) error {
 				var err error
-				if decision, err = publisher.DecideFitness(ctx, testProcess, "domain.screen", "v1", testDomainSubject); err != nil {
+				if decision, err = publisher.DecideFitness(ctx, testSender, testMessage, "domain.screen", "v1", testDomainSubject); err != nil {
 					return err
 				}
 				reachedCompletion = true

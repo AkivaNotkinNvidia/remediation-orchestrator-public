@@ -41,7 +41,7 @@ func decideTest(t *testing.T, config *Config, client *fakeFilePoster) (FitnessDe
 	var decision FitnessDecision
 	env.ExecuteWorkflow(func(ctx workflow.Context) error {
 		var err error
-		decision, err = publisher.DecideFitness(ctx, testProcess, "domain.screen", "v1", testDomainSubject)
+		decision, err = publisher.DecideFitness(ctx, testSender, testMessage, "domain.screen", "v1", testDomainSubject)
 		return err
 	})
 	return decision, env.GetWorkflowError()
@@ -142,7 +142,7 @@ func TestDecideFitnessWithoutTheHTTPModule(t *testing.T) {
 	publisher, env := newTestPublisher(t, &config, &fakeFilePoster{})
 	publisher.client = nil
 	env.ExecuteWorkflow(func(ctx workflow.Context) error {
-		_, err := publisher.DecideFitness(ctx, testProcess, "domain.screen", "v1", testDomainSubject)
+		_, err := publisher.DecideFitness(ctx, testSender, testMessage, "domain.screen", "v1", testDomainSubject)
 		return err
 	})
 	if err := env.GetWorkflowError(); err == nil || !strings.Contains(err.Error(), "require the HTTP module") {
