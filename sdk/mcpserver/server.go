@@ -14,6 +14,7 @@ import (
 
 	"github.com/dsx-ai-factory/remediation-orchestrator/modules/history"
 	"github.com/dsx-ai-factory/remediation-orchestrator/modules/recidivism"
+	"github.com/dsx-ai-factory/remediation-orchestrator/modules/screentest"
 	"github.com/dsx-ai-factory/remediation-orchestrator/sdk/auth/authz"
 	"github.com/dsx-ai-factory/remediation-orchestrator/sdk/auth/rbac"
 	"github.com/dsx-ai-factory/remediation-orchestrator/sdk/scriptrt"
@@ -48,6 +49,8 @@ type serverOptions struct {
 	recidivismChecker  RecidivismChecker
 	nodeHistoryAdapter nodeHistoryAdapter
 	nodeEventQuerier   nodeEventQuerier
+	validationReader   validationReader
+	workflowAnalyzer   workflowAnalyzer
 	meterProvider      metric.MeterProvider
 	logger             *slog.Logger
 }
@@ -74,6 +77,18 @@ func WithNodeEventQuerier(q nodeEventQuerier) ServerOption {
 	}
 }
 
+func WithValidationReader(r validationReader) ServerOption {
+	return func(o *serverOptions) {
+		o.validationReader = r
+	}
+}
+
+func WithWorkflowAnalyzer(a workflowAnalyzer) ServerOption {
+	return func(o *serverOptions) {
+		o.workflowAnalyzer = a
+	}
+}
+
 // WithMeterProvider overrides the global OpenTelemetry provider for tool-call metrics.
 func WithMeterProvider(p metric.MeterProvider) ServerOption {
 	return func(o *serverOptions) {
@@ -96,6 +111,7 @@ type ModuleRegistry interface {
 const (
 	moduleNameRecidivism = "recidivism"
 	moduleNameHistory    = "history"
+	moduleNameScreentest = "screentest"
 )
 
 // moduleRegistryFromModules adapts *scriptrt.Modules to ModuleRegistry.
@@ -131,9 +147,13 @@ func NewModuleRegistryFromMap(mods map[string]scriptrt.Module) ModuleRegistry {
 }
 
 // NewMcpServer creates an MCP server with the Streamable HTTP handler and registered tools.
-// When reg is non-nil, the recidivism and history modules are looked up and wired as backends if present.
-func NewMcpServer(reg ModuleRegistry) *McpServer {
+// When reg is non-nil, the recidivism, history and screentest modules are looked up and wired as backends if present.
+// opts set the backends that do not come from modules.
+func NewMcpServer(reg ModuleRegistry, opts ...ServerOption) *McpServer {
 	var o serverOptions
+	for _, opt := range opts {
+		opt(&o)
+	}
 	if reg != nil {
 		var recidivismMod *recidivism.Module
 		if mod, ok := reg.GetModule(moduleNameRecidivism); ok {
@@ -152,6 +172,11 @@ func NewMcpServer(reg ModuleRegistry) *McpServer {
 		if historyMod != nil {
 			o.nodeEventQuerier = historyMod
 		}
+		if mod, ok := reg.GetModule(moduleNameScreentest); ok {
+			if sMod, ok := mod.(*screentest.Module); ok {
+				o.validationReader = sMod
+			}
+		}
 	}
 	return &McpServer{handler: newStreamableHTTPHandler(o)}
 }
@@ -163,13 +188,28 @@ func (s *McpServer) RegisterRoutes(m *authz.AuthorizedMux) {
 	if s == nil {
 		return
 	}
-	m.HandleScoped("/api/v1/mcp", rbac.ScopeMCPRead, s.handler)
-	m.HandleScoped("/api/v1/mcp/", rbac.ScopeMCPRead, s.handler)
+	RegisterHandler(m, s.handler)
+}
+
+// Handler returns the server's MCP handler, for a caller that registers it
+// with RegisterHandler. A nil receiver returns nil.
+func (s *McpServer) Handler() http.Handler {
+	if s == nil {
+		return nil
+	}
+	return s.handler
+}
+
+// RegisterHandler registers h at /api/v1/mcp and /api/v1/mcp/ with the scope
+// the MCP routes require.
+func RegisterHandler(m *authz.AuthorizedMux, h http.Handler) {
+	m.HandleScoped("/api/v1/mcp", rbac.ScopeMCPRead, h)
+	m.HandleScoped("/api/v1/mcp/", rbac.ScopeMCPRead, h)
 }
 
 // newStreamableHTTPHandler returns an http.Handler that serves the MCP server over Streamable HTTP (SSE/JSON-RPC).
 // Each MCP tool lives in its own file (e.g. recidivist_check_tool.go) and is registered here.
-// When adapters are non-nil, tools use real backends; otherwise recidivist and node_history tools return ErrRecidivistBackendNotConfigured / ErrNodeHistoryBackendNotConfigured.
+// The recidivist tools are registered only with a recidivism checker and the node_history tools only with a node history adapter; tools without a backend are not registered.
 func newStreamableHTTPHandler(o serverOptions) http.Handler {
 	server := mcp.NewServer(&mcp.Implementation{
 		Name:    serverName,
@@ -191,6 +231,17 @@ func newStreamableHTTPHandler(o serverOptions) http.Handler {
 	}
 	if o.nodeEventQuerier != nil {
 		registerTool(server, &toolNames, nodeStatusTool, handleNodeStatus(o.nodeEventQuerier))
+	}
+	if o.validationReader != nil {
+		registerTool(server, &toolNames, validationRunsTool, handleValidationRuns(o.validationReader))
+		registerTool(server, &toolNames, validationTestResultsTool, handleValidationTestResults(o.validationReader))
+		registerTool(server, &toolNames, validationRunSummariesTool, handleValidationRunSummaries(o.validationReader))
+		registerTool(server, &toolNames, validationRunFailuresTool, handleValidationRunFailures(o.validationReader))
+		registerTool(server, &toolNames, validationNodeGroupsTool, handleValidationNodeGroups(o.validationReader))
+		registerTool(server, &toolNames, validationNodeGroupRunTool, handleValidationNodeGroupRun(o.validationReader))
+	}
+	if o.workflowAnalyzer != nil {
+		registerTool(server, &toolNames, workflowTimelineTool, handleWorkflowTimeline(o.workflowAnalyzer))
 	}
 
 	meterProvider := o.meterProvider
