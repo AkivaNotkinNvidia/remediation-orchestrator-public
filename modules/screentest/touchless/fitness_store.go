@@ -9,6 +9,7 @@ package touchless
 import (
 	"go.temporal.io/sdk/workflow"
 
+	"github.com/dsx-ai-factory/remediation-orchestrator/modules/screentest/pipeline"
 	"github.com/dsx-ai-factory/remediation-orchestrator/modules/screentest/sharedresultstore"
 )
 
@@ -26,13 +27,14 @@ func (f sharedStoreFitness) FitnessStoreConfigured(ctx workflow.Context) (bool, 
 	return f.screentest.SharedResultStoreConfigured(ctx)
 }
 
-func (f sharedStoreFitness) DecideFitness(ctx workflow.Context, process fitnessProcess, policy fitnessPolicyRef, subject fitnessSubject) (DomainFitness, error) {
+func (f sharedStoreFitness) DecideFitness(ctx workflow.Context, scope pipeline.ResolvedScope, phase pipeline.PhaseType, policy fitnessPolicyRef, subject fitnessSubject) (DomainFitness, error) {
 	members := make([]sharedresultstore.FitnessSubject, 0, len(subject.Members))
 	for _, member := range subject.Members {
 		members = append(members, sharedresultstore.FitnessSubject{Target: member})
 	}
+	pair := scope.Scope()
 	sender := sharedresultstore.EventProcess{
-		Sender: dispatchSenderTouchless, ScriptName: process.ScriptName, EntrypointName: process.EntrypointName, Phase: process.Phase,
+		Sender: dispatchSenderTouchless, ScriptName: pair.ScriptName, EntrypointName: pair.EntrypointName, Phase: string(phase),
 	}
 	decision, err := f.screentest.DecideSharedResultStoreFitness(ctx, sender, policy.PolicyID, policy.PolicyVersion,
 		sharedresultstore.FitnessSubject{Target: subject.Target, Members: members})

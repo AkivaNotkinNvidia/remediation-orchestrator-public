@@ -610,7 +610,8 @@ type fakeCluster struct {
 }
 
 type fitnessCall struct {
-	process fitnessProcess
+	scope   pipeline.PipelineScope
+	phase   pipeline.PhaseType
 	policy  fitnessPolicyRef
 	subject fitnessSubject
 }
@@ -621,8 +622,8 @@ func (f *fakeCluster) FitnessStoreConfigured(workflow.Context) (bool, error) {
 
 // DecideFitness joins the mutation log after the moves it records, so a test
 // can pin that a decision follows the move that landed
-func (f *fakeCluster) DecideFitness(_ workflow.Context, process fitnessProcess, policy fitnessPolicyRef, subject fitnessSubject) (DomainFitness, error) {
-	f.fitnessCalls = append(f.fitnessCalls, fitnessCall{process: process, policy: policy, subject: subject})
+func (f *fakeCluster) DecideFitness(_ workflow.Context, scope pipeline.ResolvedScope, phase pipeline.PhaseType, policy fitnessPolicyRef, subject fitnessSubject) (DomainFitness, error) {
+	f.fitnessCalls = append(f.fitnessCalls, fitnessCall{scope: scope.Scope(), phase: phase, policy: policy, subject: subject})
 	f.log("decide_fitness:" + subject.Target.TargetIdentifiers[0].TargetID)
 	if f.fitnessErr != nil {
 		return DomainFitness{}, f.fitnessErr

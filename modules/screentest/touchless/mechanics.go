@@ -391,7 +391,7 @@ type FitnessCapability interface {
 	// so a spec asking for decisions refuses the tick before any effect
 	// without one
 	FitnessStoreConfigured(ctx workflow.Context) (bool, error)
-	DecideFitness(ctx workflow.Context, process fitnessProcess, policy fitnessPolicyRef, subject fitnessSubject) (DomainFitness, error)
+	DecideFitness(ctx workflow.Context, scope pipeline.ResolvedScope, phase pipeline.PhaseType, policy fitnessPolicyRef, subject fitnessSubject) (DomainFitness, error)
 }
 
 // rejectedNodes reports the subset of a bulk platform call the platform

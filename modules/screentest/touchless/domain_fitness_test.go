@@ -212,8 +212,8 @@ func TestExecuteTestRoundsDecidesFitnessForTheWholeDomainItMoves(t *testing.T) {
 	if call.policy != (fitnessPolicyRef{PolicyID: "domain.screen", PolicyVersion: "v1"}) {
 		t.Errorf("policy = %+v, want domain.screen v1", call.policy)
 	}
-	if want := (fitnessProcess{ScriptName: pipeline.TouchlessPipelineScriptName, EntrypointName: pipeline.TouchlessPipelineEntrypointName, Phase: "SNST"}); call.process != want {
-		t.Errorf("process = %+v, want the registered pipeline and its phase: %+v", call.process, want)
+	if want := (pipeline.PipelineScope{ScriptName: pipeline.TouchlessPipelineScriptName, EntrypointName: pipeline.TouchlessPipelineEntrypointName}); call.scope != want || call.phase != pipeline.PhaseSNST {
+		t.Errorf("asked as %+v in phase %s, want the registered pipeline %+v in SNST", call.scope, call.phase, want)
 	}
 	if want := testDomainSubject("dom1", "d-gone", "d-n1", "d-n2"); !reflect.DeepEqual(call.subject, want) {
 		t.Errorf("subject = %+v, want dom1 with every node it holds, the failed one included: %+v", call.subject, want)
@@ -358,13 +358,14 @@ func TestSharedStoreFitnessSendsTheSubjectInTheStoresShape(t *testing.T) {
 	if configured, err := fitness.FitnessStoreConfigured(nil); err != nil || !configured {
 		t.Errorf("FitnessStoreConfigured = %t, %v; want the module's answer", configured, err)
 	}
-	process := fitnessProcess{ScriptName: "pipeline.star", EntrypointName: "main", Phase: "SNST"}
+	registered := pipeline.PipelineScope{ScriptName: pipeline.TouchlessPipelineScriptName, EntrypointName: pipeline.TouchlessPipelineEntrypointName}
+	scope := resolvedScopeOf(t, registered)
 	policy := fitnessPolicyRef{PolicyID: "domain.screen", PolicyVersion: "v1"}
-	decision, err := fitness.DecideFitness(nil, process, policy, testDomainSubject("dom1", "d-n1", "d-n2"))
+	decision, err := fitness.DecideFitness(nil, scope, pipeline.PhaseSNST, policy, testDomainSubject("dom1", "d-n1", "d-n2"))
 	if err != nil || decision != (DomainFitness{RecordID: "fdr-1", Verdict: v3.FitnessVerdictFit}) {
 		t.Fatalf("DecideFitness = %+v, %v; want the module's kept decision", decision, err)
 	}
-	sender := sharedresultstore.EventProcess{Sender: dispatchSenderTouchless, ScriptName: "pipeline.star", EntrypointName: "main", Phase: "SNST"}
+	sender := sharedresultstore.EventProcess{Sender: dispatchSenderTouchless, ScriptName: registered.ScriptName, EntrypointName: registered.EntrypointName, Phase: "SNST"}
 	want := fitnessRequest{process: sender, policyID: "domain.screen", policyVersion: "v1", subject: sharedresultstore.FitnessSubject{
 		Target: testDomainSubject("dom1").Target,
 		Members: []sharedresultstore.FitnessSubject{
@@ -378,7 +379,7 @@ func TestSharedStoreFitnessSendsTheSubjectInTheStoresShape(t *testing.T) {
 
 	// an envelope destination answers with the published event's id alone
 	screentest.fitnessMessageID = "msg-1"
-	decision, err = fitness.DecideFitness(nil, process, policy, testDomainSubject("dom1", "d-n1"))
+	decision, err = fitness.DecideFitness(nil, scope, pipeline.PhaseSNST, policy, testDomainSubject("dom1", "d-n1"))
 	if err != nil || decision != (DomainFitness{MessageID: "msg-1"}) {
 		t.Fatalf("DecideFitness = %+v, %v; want only the event's message id", decision, err)
 	}
