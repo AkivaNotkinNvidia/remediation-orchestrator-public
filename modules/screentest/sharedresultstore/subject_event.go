@@ -71,8 +71,8 @@ func (p *Publisher) publishSubjectEvent(ctx workflow.Context, config workflowCon
 	if strings.TrimSpace(sender.T4) == "" || strings.TrimSpace(sender.T3) == "" {
 		return "", errors.New("a subject event requires the t4 and the t3 of its sender")
 	}
-	runNamespace, err := uuid.Parse(workflow.GetInfo(ctx).OriginalRunID)
-	if err != nil || runNamespace == uuid.Nil {
+	workflowRunUUID, err := uuid.Parse(workflow.GetInfo(ctx).OriginalRunID)
+	if err != nil || workflowRunUUID == uuid.Nil {
 		return "", errors.New("a subject event requires a nonzero workflow run UUID")
 	}
 	sentAt := workflow.Now(ctx).UTC().Format(time.RFC3339Nano)
@@ -83,7 +83,7 @@ func (p *Publisher) publishSubjectEvent(ctx workflow.Context, config workflowCon
 	idKey += "/" + subjectKey(subject.Target)
 	event := SubjectEvent{
 		SchemaVersion: SubjectEventSchemaVersion,
-		MessageID:     uuid.NewSHA1(runNamespace, []byte("maestro/subject-event/"+idKey)).String(),
+		MessageID:     uuid.NewSHA1(workflowRunUUID, []byte("maestro/subject-event/"+idKey)).String(),
 		SentAt:        sentAt,
 		Sender:        sender,
 		Status:        status,
